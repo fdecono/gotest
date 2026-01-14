@@ -49,6 +49,24 @@ type HealthResponse struct {
 	Message string `json:"message"`
 }
 
+type CreateUserRequest struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Role  string `json:"role"`
+}
+
+type CreateTaskRequest struct {
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	UserID int    `json:"userId"`
+}
+
+type UpdateTaskRequest struct {
+	Title  *string `json:"title,omitempty"`
+	Status *string `json:"status,omitempty"`
+	UserID *int    `json:"userId,omitempty"`
+}
+
 func main() {
 	// Get port from environment or use default
 	port := os.Getenv("PORT")

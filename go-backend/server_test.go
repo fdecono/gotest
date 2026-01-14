@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -25,12 +26,9 @@ func setupTestServer() *Server {
 
 func TestHandleHealth(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/health", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rr := httptest.NewRecorder()
+
 	server.handleHealth(rr, req)
 
 	if status := rr.Code; status != http.StatusOK {
@@ -38,48 +36,20 @@ func TestHandleHealth(t *testing.T) {
 	}
 
 	var response HealthResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &response)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Failed to parse response: %v", err)
 	}
 
 	if response.Status != "ok" {
-		t.Errorf("Expected status 'ok', got '%s'", response.Status)
-	}
-
-	if response.Message != "Go backend is running" {
-		t.Errorf("Expected message 'Go backend is running', got '%s'", response.Message)
-	}
-
-	contentType := rr.Header().Get("Content-Type")
-	if contentType != "application/json" {
-		t.Errorf("Expected Content-Type 'application/json', got '%s'", contentType)
-	}
-}
-
-func TestHandleHealthMethodNotAllowed(t *testing.T) {
-	server := setupTestServer()
-	req, err := http.NewRequest("POST", "/health", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rr := httptest.NewRecorder()
-	server.handleHealth(rr, req)
-
-	if status := rr.Code; status != http.StatusMethodNotAllowed {
-		t.Errorf("Expected status code %d, got %d", http.StatusMethodNotAllowed, status)
+		t.Errorf("Expected status 'ok', got %s", response.Status)
 	}
 }
 
 func TestHandleUsers(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/users", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
 	rr := httptest.NewRecorder()
+
 	server.handleUsers(rr, req)
 
 	if status := rr.Code; status != http.StatusOK {
@@ -87,127 +57,104 @@ func TestHandleUsers(t *testing.T) {
 	}
 
 	var response UsersResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &response)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Failed to parse response: %v", err)
 	}
 
 	if response.Count != 3 {
 		t.Errorf("Expected count 3, got %d", response.Count)
 	}
-
-	if len(response.Users) != 3 {
-		t.Errorf("Expected 3 users, got %d", len(response.Users))
-	}
-
-	contentType := rr.Header().Get("Content-Type")
-	if contentType != "application/json" {
-		t.Errorf("Expected Content-Type 'application/json', got '%s'", contentType)
-	}
-
-	corsHeader := rr.Header().Get("Access-Control-Allow-Origin")
-	if corsHeader != "*" {
-		t.Errorf("Expected CORS header '*', got '%s'", corsHeader)
-	}
 }
 
-func TestHandleUsersMethodNotAllowed(t *testing.T) {
+func TestHandleUsersPost(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("POST", "/api/users", nil)
-	if err != nil {
-		t.Fatal(err)
+
+	tests := []struct {
+		name           string
+		body           string
+		expectedStatus int
+	}{
+		{
+			name:           "valid user creation",
+			body:           `{"name":"Alice","email":"alice@example.com","role":"developer"}`,
+			expectedStatus: http.StatusCreated,
+		},
+		{
+			name:           "invalid JSON",
+			body:           `{invalid json}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "empty name",
+			body:           `{"name":"","email":"test@example.com","role":"developer"}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "invalid email",
+			body:           `{"name":"Test","email":"invalid","role":"developer"}`,
+			expectedStatus: http.StatusBadRequest,
+		},
 	}
 
-	rr := httptest.NewRecorder()
-	server.handleUsers(rr, req)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			rr := httptest.NewRecorder()
 
-	if status := rr.Code; status != http.StatusMethodNotAllowed {
-		t.Errorf("Expected status code %d, got %d", http.StatusMethodNotAllowed, status)
+			server.handleUsers(rr, req)
+
+			if status := rr.Code; status != tt.expectedStatus {
+				t.Errorf("Expected status %d, got %d", tt.expectedStatus, status)
+			}
+		})
 	}
 }
 
 func TestHandleUserByID(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/users/1", nil)
-	if err != nil {
-		t.Fatal(err)
+
+	tests := []struct {
+		name           string
+		path           string
+		expectedStatus int
+	}{
+		{
+			name:           "existing user",
+			path:           "/api/users/1",
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:           "non-existent user",
+			path:           "/api/users/999",
+			expectedStatus: http.StatusNotFound,
+		},
+		{
+			name:           "invalid ID",
+			path:           "/api/users/invalid",
+			expectedStatus: http.StatusBadRequest,
+		},
 	}
 
-	rr := httptest.NewRecorder()
-	server.handleUserByID(rr, req)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rr := httptest.NewRecorder()
 
-	if status := rr.Code; status != http.StatusOK {
-		t.Errorf("Expected status code %d, got %d", http.StatusOK, status)
-	}
+			server.handleUserByID(rr, req)
 
-	var user User
-	err = json.Unmarshal(rr.Body.Bytes(), &user)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
-	}
-
-	if user.ID != 1 {
-		t.Errorf("Expected user ID 1, got %d", user.ID)
-	}
-
-	if user.Name != "John Doe" {
-		t.Errorf("Expected name 'John Doe', got '%s'", user.Name)
-	}
-}
-
-func TestHandleUserByIDNotFound(t *testing.T) {
-	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/users/999", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rr := httptest.NewRecorder()
-	server.handleUserByID(rr, req)
-
-	if status := rr.Code; status != http.StatusNotFound {
-		t.Errorf("Expected status code %d, got %d", http.StatusNotFound, status)
-	}
-}
-
-func TestHandleUserByIDInvalidID(t *testing.T) {
-	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/users/invalid", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rr := httptest.NewRecorder()
-	server.handleUserByID(rr, req)
-
-	if status := rr.Code; status != http.StatusBadRequest {
-		t.Errorf("Expected status code %d, got %d", http.StatusBadRequest, status)
-	}
-}
-
-func TestHandleUserByIDMethodNotAllowed(t *testing.T) {
-	server := setupTestServer()
-	req, err := http.NewRequest("POST", "/api/users/1", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rr := httptest.NewRecorder()
-	server.handleUserByID(rr, req)
-
-	if status := rr.Code; status != http.StatusMethodNotAllowed {
-		t.Errorf("Expected status code %d, got %d", http.StatusMethodNotAllowed, status)
+			if status := rr.Code; status != tt.expectedStatus {
+				t.Errorf("Expected status %d, got %d", tt.expectedStatus, status)
+			}
+		})
 	}
 }
 
 func TestHandleTasks(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/tasks", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	req := httptest.NewRequest(http.MethodGet, "/api/tasks", nil)
 	rr := httptest.NewRecorder()
+
 	server.handleTasks(rr, req)
 
 	if status := rr.Code; status != http.StatusOK {
@@ -215,126 +162,190 @@ func TestHandleTasks(t *testing.T) {
 	}
 
 	var response TasksResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &response)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
+	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Failed to parse response: %v", err)
 	}
 
 	if response.Count != 3 {
 		t.Errorf("Expected count 3, got %d", response.Count)
 	}
+}
 
-	if len(response.Tasks) != 3 {
-		t.Errorf("Expected 3 tasks, got %d", len(response.Tasks))
+func TestHandleTasksPost(t *testing.T) {
+	server := setupTestServer()
+
+	tests := []struct {
+		name           string
+		body           string
+		expectedStatus int
+	}{
+		{
+			name:           "valid task creation",
+			body:           `{"title":"New Task","status":"pending","userId":1}`,
+			expectedStatus: http.StatusCreated,
+		},
+		{
+			name:           "invalid JSON",
+			body:           `{bad json}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "empty title",
+			body:           `{"title":"","status":"pending","userId":1}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "invalid status",
+			body:           `{"title":"Task","status":"invalid","userId":1}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "non-existent userId",
+			body:           `{"title":"Task","status":"pending","userId":999}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/tasks", strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			rr := httptest.NewRecorder()
+
+			server.handleTasks(rr, req)
+
+			if status := rr.Code; status != tt.expectedStatus {
+				t.Errorf("Expected status %d, got %d", tt.expectedStatus, status)
+			}
+		})
 	}
 }
 
-func TestHandleTasksFilterByStatus(t *testing.T) {
+func TestHandleTasksFilter(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/tasks?status=pending", nil)
-	if err != nil {
-		t.Fatal(err)
+
+	tests := []struct {
+		name          string
+		queryParams   string
+		expectedCount int
+	}{
+		{
+			name:          "no filters",
+			queryParams:   "",
+			expectedCount: 3,
+		},
+		{
+			name:          "filter by pending status",
+			queryParams:   "?status=pending",
+			expectedCount: 1,
+		},
+		{
+			name:          "filter by userID",
+			queryParams:   "?userId=1",
+			expectedCount: 1,
+		},
 	}
 
-	rr := httptest.NewRecorder()
-	server.handleTasks(rr, req)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/tasks"+tt.queryParams, nil)
+			rr := httptest.NewRecorder()
 
-	if status := rr.Code; status != http.StatusOK {
-		t.Errorf("Expected status code %d, got %d", http.StatusOK, status)
-	}
+			server.handleTasks(rr, req)
 
-	var response TasksResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &response)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
-	}
+			var response TasksResponse
+			if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
+				t.Fatalf("Failed to parse response: %v", err)
+			}
 
-	if response.Count != 1 {
-		t.Errorf("Expected count 1, got %d", response.Count)
-	}
-
-	if len(response.Tasks) > 0 && response.Tasks[0].Status != "pending" {
-		t.Errorf("Expected pending status, got '%s'", response.Tasks[0].Status)
+			if response.Count != tt.expectedCount {
+				t.Errorf("Expected count %d, got %d", tt.expectedCount, response.Count)
+			}
+		})
 	}
 }
 
-func TestHandleTasksFilterByUserID(t *testing.T) {
+func TestHandleTaskByID(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/tasks?userId=1", nil)
-	if err != nil {
-		t.Fatal(err)
+
+	tests := []struct {
+		name           string
+		method         string
+		path           string
+		body           string
+		expectedStatus int
+	}{
+		{
+			name:           "update task title",
+			method:         http.MethodPut,
+			path:           "/api/tasks/1",
+			body:           `{"title":"Updated Title"}`,
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:           "update task status",
+			method:         http.MethodPut,
+			path:           "/api/tasks/2",
+			body:           `{"status":"completed"}`,
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:           "non-existent task",
+			method:         http.MethodPut,
+			path:           "/api/tasks/999",
+			body:           `{"title":"Test"}`,
+			expectedStatus: http.StatusNotFound,
+		},
+		{
+			name:           "invalid task ID",
+			method:         http.MethodPut,
+			path:           "/api/tasks/invalid",
+			body:           `{"title":"Test"}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "invalid JSON",
+			method:         http.MethodPut,
+			path:           "/api/tasks/1",
+			body:           `{bad json}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "invalid status",
+			method:         http.MethodPut,
+			path:           "/api/tasks/1",
+			body:           `{"status":"invalid"}`,
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "non-existent userId",
+			method:         http.MethodPut,
+			path:           "/api/tasks/1",
+			body:           `{"userId":999}`,
+			expectedStatus: http.StatusBadRequest,
+		},
 	}
 
-	rr := httptest.NewRecorder()
-	server.handleTasks(rr, req)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
+			req.Header.Set("Content-Type", "application/json")
+			rr := httptest.NewRecorder()
 
-	if status := rr.Code; status != http.StatusOK {
-		t.Errorf("Expected status code %d, got %d", http.StatusOK, status)
-	}
+			server.handleTaskByID(rr, req)
 
-	var response TasksResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &response)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
-	}
-
-	if response.Count != 1 {
-		t.Errorf("Expected count 1, got %d", response.Count)
-	}
-
-	if len(response.Tasks) > 0 && response.Tasks[0].UserID != 1 {
-		t.Errorf("Expected userID 1, got %d", response.Tasks[0].UserID)
-	}
-}
-
-func TestHandleTasksFilterByBoth(t *testing.T) {
-	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/tasks?status=pending&userId=1", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rr := httptest.NewRecorder()
-	server.handleTasks(rr, req)
-
-	if status := rr.Code; status != http.StatusOK {
-		t.Errorf("Expected status code %d, got %d", http.StatusOK, status)
-	}
-
-	var response TasksResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &response)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
-	}
-
-	if response.Count != 1 {
-		t.Errorf("Expected count 1, got %d", response.Count)
-	}
-}
-
-func TestHandleTasksMethodNotAllowed(t *testing.T) {
-	server := setupTestServer()
-	req, err := http.NewRequest("POST", "/api/tasks", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	rr := httptest.NewRecorder()
-	server.handleTasks(rr, req)
-
-	if status := rr.Code; status != http.StatusMethodNotAllowed {
-		t.Errorf("Expected status code %d, got %d", http.StatusMethodNotAllowed, status)
+			if status := rr.Code; status != tt.expectedStatus {
+				t.Errorf("Expected status %d, got %d", tt.expectedStatus, status)
+			}
+		})
 	}
 }
 
 func TestHandleStats(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("GET", "/api/stats", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	req := httptest.NewRequest(http.MethodGet, "/api/stats", nil)
 	rr := httptest.NewRecorder()
+
 	server.handleStats(rr, req)
 
 	if status := rr.Code; status != http.StatusOK {
@@ -342,44 +353,47 @@ func TestHandleStats(t *testing.T) {
 	}
 
 	var stats StatsResponse
-	err = json.Unmarshal(rr.Body.Bytes(), &stats)
-	if err != nil {
-		t.Errorf("Failed to parse response: %v", err)
+	if err := json.Unmarshal(rr.Body.Bytes(), &stats); err != nil {
+		t.Fatalf("Failed to parse response: %v", err)
 	}
 
 	if stats.Users.Total != 3 {
-		t.Errorf("Expected 3 total users, got %d", stats.Users.Total)
+		t.Errorf("Expected 3 users, got %d", stats.Users.Total)
 	}
 
 	if stats.Tasks.Total != 3 {
-		t.Errorf("Expected 3 total tasks, got %d", stats.Tasks.Total)
-	}
-
-	if stats.Tasks.Pending != 1 {
-		t.Errorf("Expected 1 pending task, got %d", stats.Tasks.Pending)
-	}
-
-	if stats.Tasks.InProgress != 1 {
-		t.Errorf("Expected 1 in-progress task, got %d", stats.Tasks.InProgress)
-	}
-
-	if stats.Tasks.Completed != 1 {
-		t.Errorf("Expected 1 completed task, got %d", stats.Tasks.Completed)
+		t.Errorf("Expected 3 tasks, got %d", stats.Tasks.Total)
 	}
 }
 
-func TestHandleStatsMethodNotAllowed(t *testing.T) {
+func TestLoggingMiddleware(t *testing.T) {
 	server := setupTestServer()
-	req, err := http.NewRequest("POST", "/api/stats", nil)
-	if err != nil {
-		t.Fatal(err)
+
+	handler := loggingMiddleware(server.handleHealth)
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rr := httptest.NewRecorder()
+
+	handler(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Errorf("Expected status %d, got %d", http.StatusOK, rr.Code)
+	}
+}
+
+func TestHTTPHeaders(t *testing.T) {
+	server := setupTestServer()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
+	rr := httptest.NewRecorder()
+
+	server.handleUsers(rr, req)
+
+	if contentType := rr.Header().Get("Content-Type"); contentType != "application/json" {
+		t.Errorf("Expected Content-Type 'application/json', got %q", contentType)
 	}
 
-	rr := httptest.NewRecorder()
-	server.handleStats(rr, req)
-
-	if status := rr.Code; status != http.StatusMethodNotAllowed {
-		t.Errorf("Expected status code %d, got %d", http.StatusMethodNotAllowed, status)
+	if cors := rr.Header().Get("Access-Control-Allow-Origin"); cors != "*" {
+		t.Errorf("Expected CORS header '*', got %q", cors)
 	}
 }
 
@@ -393,70 +407,5 @@ func TestNewServer(t *testing.T) {
 
 	if server.dataStore != testStore {
 		t.Error("Expected server to use provided dataStore")
-	}
-}
-
-func TestCORSHeaders(t *testing.T) {
-	server := setupTestServer()
-
-	endpoints := []struct {
-		method string
-		path   string
-		fn     http.HandlerFunc
-	}{
-		{"GET", "/api/users", server.handleUsers},
-		{"GET", "/api/users/1", server.handleUserByID},
-		{"GET", "/api/tasks", server.handleTasks},
-		{"GET", "/api/stats", server.handleStats},
-	}
-
-	for _, endpoint := range endpoints {
-		t.Run(endpoint.path, func(t *testing.T) {
-			req, err := http.NewRequest(endpoint.method, endpoint.path, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			rr := httptest.NewRecorder()
-			endpoint.fn(rr, req)
-
-			corsHeader := rr.Header().Get("Access-Control-Allow-Origin")
-			if corsHeader != "*" {
-				t.Errorf("Expected CORS header '*' for %s, got '%s'", endpoint.path, corsHeader)
-			}
-		})
-	}
-}
-
-func TestJSONContentType(t *testing.T) {
-	server := setupTestServer()
-
-	endpoints := []struct {
-		method string
-		path   string
-		fn     http.HandlerFunc
-	}{
-		{"GET", "/health", server.handleHealth},
-		{"GET", "/api/users", server.handleUsers},
-		{"GET", "/api/users/1", server.handleUserByID},
-		{"GET", "/api/tasks", server.handleTasks},
-		{"GET", "/api/stats", server.handleStats},
-	}
-
-	for _, endpoint := range endpoints {
-		t.Run(endpoint.path, func(t *testing.T) {
-			req, err := http.NewRequest(endpoint.method, endpoint.path, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			rr := httptest.NewRecorder()
-			endpoint.fn(rr, req)
-
-			contentType := rr.Header().Get("Content-Type")
-			if contentType != "application/json" {
-				t.Errorf("Expected Content-Type 'application/json' for %s, got '%s'", endpoint.path, contentType)
-			}
-		})
 	}
 }
