@@ -4,13 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
-)
-
-const (
-	defaultPort = "8080"
 )
 
 type Server struct {
@@ -124,14 +119,14 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) Start(port string) {
 	s.setupRoutes()
-	
+
 	if port == "" {
 		port = defaultPort
 	}
 
 	log.Printf("Go backend server starting on http://localhost:%s", port)
 	log.Printf("Serving data directly from Go backend")
-	
+
 	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
