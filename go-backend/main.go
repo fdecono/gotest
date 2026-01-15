@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -23,7 +27,7 @@ type User struct {
 type Task struct {
 	ID     int    `json:"id"`
 	Title  string `json:"title"`
-	Status string `json:"status"`
+	Status string `json:"status"` // One of: pending, in-progress, completed
 	UserID int    `json:"userId"`
 }
 
@@ -87,21 +91,70 @@ type UpdateTaskRequest struct {
 
 func main() {
 	startTime = time.Now()
+	log.Printf("[INFO] Starting server version %s", version)
 
-	// Initialize data store
+	dataFilePath := getEnvOrDefault("DATA_FILE_PATH", dataFilePath)
+	log.Printf("[INFO] Initializing data store with file: %s", dataFilePath)
 	store = NewDataStore(dataFilePath)
 
-	// Load data from file
 	if err := store.LoadFromFile(); err != nil {
-		log.Printf("Warning: Error loading data: %v", err)
+		log.Printf("[WARN] Error loading data: %v", err)
+		log.Printf("[INFO] Continuing with default/fallback data")
 	}
 
-	// Get port from environment or use default
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = defaultPort
+	port := getEnvOrDefault("PORT", defaultPort)
+	log.Printf("[INFO] Server will listen on port %s", port)
+
+	srv := NewServer(store)
+	log.Printf("[INFO] All components initialized successfully")
+
+	httpServer := &http.Server{
+		Addr:    ":" + port,
+		Handler: srv.setupRoutes(),
 	}
 
-	server := NewServer(store)
-	server.Start(port)
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
+
+	go func() {
+		log.Printf("[INFO] Go backend server starting on http://localhost:%s", port)
+		log.Printf("[INFO] Serving data directly from Go backend")
+		log.Printf("[INFO] Available endpoints:")
+		log.Printf("[INFO]   - GET  /health (health check)")
+		log.Printf("[INFO]   - GET  /api/users (list users)")
+		log.Printf("[INFO]   - POST /api/users (create user)")
+		log.Printf("[INFO]   - GET  /api/users/:id (get user)")
+		log.Printf("[INFO]   - GET  /api/tasks (list tasks)")
+		log.Printf("[INFO]   - POST /api/tasks (create task)")
+		log.Printf("[INFO]   - PUT  /api/tasks/:id (update task)")
+		log.Printf("[INFO]   - GET  /api/stats (get statistics)")
+		log.Printf("[INFO]   - GET  /api/cache/stats (get cache statistics)")
+
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("[FATAL] Server failed to start: %v", err)
+		}
+	}()
+
+	<-sigChan
+	log.Printf("[INFO] Shutdown signal received, initiating graceful shutdown...")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := httpServer.Shutdown(ctx); err != nil {
+		log.Printf("[ERROR] HTTP server shutdown error: %v", err)
+	}
+
+	if err := store.Close(); err != nil {
+		log.Printf("[ERROR] DataStore shutdown error: %v", err)
+	}
+
+	log.Printf("[INFO] Server shutdown complete")
+}
+
+func getEnvOrDefault(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
 }

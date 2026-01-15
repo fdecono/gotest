@@ -29,6 +29,18 @@
       "name": "Ray",
       "email": "ddd@a.com",
       "role": "dev"
+    },
+    {
+      "id": 6,
+      "name": "New User Demo",
+      "email": "new@user.com",
+      "role": "developer"
+    },
+    {
+      "id": 7,
+      "name": "Another User",
+      "email": "another@user.com",
+      "role": "developer"
     }
   ],
   "tasks": [
@@ -52,7 +64,7 @@
     },
     {
       "id": 4,
-      "title": "Completed Task Update",
+      "title": "Completed Task Update - Final review",
       "status": "completed",
       "userId": 1
     },
@@ -67,6 +79,12 @@
       "title": "Test cache",
       "status": "pending",
       "userId": 4
+    },
+    {
+      "id": 7,
+      "title": "Change the title of the new task",
+      "status": "completed",
+      "userId": 1
     }
   ]
 }

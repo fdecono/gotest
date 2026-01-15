@@ -51,7 +51,7 @@ func TestResponseWriter(t *testing.T) {
 }
 
 func TestErrorResponseFormat(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -112,7 +112,7 @@ func TestErrorResponseFormat(t *testing.T) {
 }
 
 func TestLoggingMiddleware(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	t.Run("logs successful requests", func(t *testing.T) {
 		handler := loggingMiddleware(server.handleHealth)
@@ -178,7 +178,7 @@ func TestLoggingMiddleware(t *testing.T) {
 }
 
 func TestMiddlewareIntegration(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -248,7 +248,7 @@ func TestMiddlewareIntegration(t *testing.T) {
 }
 
 func TestErrorPropagation(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	t.Run("error message propagates through middleware", func(t *testing.T) {
 		handler := loggingMiddleware(server.handleUserByID)

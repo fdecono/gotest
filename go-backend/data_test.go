@@ -1,9 +1,28 @@
 package main
 
 import (
+	"os"
 	"sync"
 	"testing"
 )
+
+// setupDataStore creates a DataStore for testing with proper cleanup
+func setupDataStore(t *testing.T) *DataStore {
+	tmpFile, err := os.CreateTemp("", "test_data_*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpFile.Close()
+
+	ds := NewDataStore(tmpFile.Name())
+
+	t.Cleanup(func() {
+		ds.Close()
+		os.Remove(tmpFile.Name())
+	})
+
+	return ds
+}
 
 func TestGetUsers(t *testing.T) {
 	ds := &DataStore{
@@ -153,10 +172,9 @@ func TestGetStats(t *testing.T) {
 }
 
 func TestCreateUser(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "Existing User", Email: "existing@example.com", Role: "developer"},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "Existing User", Email: "existing@example.com", Role: "developer"},
 	}
 
 	user, err := ds.CreateUser("Alice", "alice@example.com", "developer")
@@ -178,7 +196,8 @@ func TestCreateUser(t *testing.T) {
 }
 
 func TestCreateUserValidation(t *testing.T) {
-	ds := &DataStore{users: []User{}}
+	ds := setupDataStore(t)
+	ds.users = []User{}
 
 	tests := []struct {
 		name        string
@@ -208,13 +227,12 @@ func TestCreateUserValidation(t *testing.T) {
 }
 
 func TestCreateTask(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "Test User", Email: "test@example.com", Role: "developer"},
-		},
-		tasks: []Task{
-			{ID: 1, Title: "Existing Task", Status: "pending", UserID: 1},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "Test User", Email: "test@example.com", Role: "developer"},
+	}
+	ds.tasks = []Task{
+		{ID: 1, Title: "Existing Task", Status: "pending", UserID: 1},
 	}
 
 	task, err := ds.CreateTask("New Task", "pending", 1)
@@ -236,10 +254,9 @@ func TestCreateTask(t *testing.T) {
 }
 
 func TestCreateTaskValidation(t *testing.T) {
-	ds := &DataStore{
-		users: []User{{ID: 1, Name: "User 1"}},
-		tasks: []Task{},
-	}
+	ds := setupDataStore(t)
+	ds.users = []User{{ID: 1, Name: "User 1"}}
+	ds.tasks = []Task{}
 
 	tests := []struct {
 		name        string
@@ -268,14 +285,13 @@ func TestCreateTaskValidation(t *testing.T) {
 }
 
 func TestUpdateTask(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "User 1"},
-			{ID: 2, Name: "User 2"},
-		},
-		tasks: []Task{
-			{ID: 1, Title: "Original Task", Status: "pending", UserID: 1},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "User 1"},
+		{ID: 2, Name: "User 2"},
+	}
+	ds.tasks = []Task{
+		{ID: 1, Title: "Original Task", Status: "pending", UserID: 1},
 	}
 
 	newTitle := "Updated Title"
@@ -291,10 +307,9 @@ func TestUpdateTask(t *testing.T) {
 }
 
 func TestUpdateTaskNotFound(t *testing.T) {
-	ds := &DataStore{
-		users: []User{{ID: 1, Name: "User 1"}},
-		tasks: []Task{},
-	}
+	ds := setupDataStore(t)
+	ds.users = []User{{ID: 1, Name: "User 1"}}
+	ds.tasks = []Task{}
 
 	newTitle := "Test"
 	_, err := ds.UpdateTask(999, &newTitle, nil, nil)
@@ -345,12 +360,11 @@ func TestDataStoreConcurrency(t *testing.T) {
 }
 
 func TestConcurrentWrites(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
-		},
-		tasks: []Task{},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
 	}
+	ds.tasks = []Task{}
 
 	var wg sync.WaitGroup
 	numGoroutines := 50
@@ -387,13 +401,12 @@ func TestConcurrentWrites(t *testing.T) {
 }
 
 func TestConcurrentReadsAndWrites(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
-		},
-		tasks: []Task{
-			{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
+	}
+	ds.tasks = []Task{
+		{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
 	}
 
 	var wg sync.WaitGroup
@@ -431,12 +444,11 @@ func TestConcurrentReadsAndWrites(t *testing.T) {
 }
 
 func TestCreateUserIDGeneration(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 5, Name: "User 5", Email: "user5@example.com", Role: "developer"},
-			{ID: 2, Name: "User 2", Email: "user2@example.com", Role: "developer"},
-			{ID: 10, Name: "User 10", Email: "user10@example.com", Role: "developer"},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 5, Name: "User 5", Email: "user5@example.com", Role: "developer"},
+		{ID: 2, Name: "User 2", Email: "user2@example.com", Role: "developer"},
+		{ID: 10, Name: "User 10", Email: "user10@example.com", Role: "developer"},
 	}
 
 	user, err := ds.CreateUser("New User", "new@example.com", "developer")
@@ -451,15 +463,14 @@ func TestCreateUserIDGeneration(t *testing.T) {
 }
 
 func TestCreateTaskIDGeneration(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
-		},
-		tasks: []Task{
-			{ID: 3, Title: "Task 3", Status: "pending", UserID: 1},
-			{ID: 7, Title: "Task 7", Status: "pending", UserID: 1},
-			{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
+	}
+	ds.tasks = []Task{
+		{ID: 3, Title: "Task 3", Status: "pending", UserID: 1},
+		{ID: 7, Title: "Task 7", Status: "pending", UserID: 1},
+		{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
 	}
 
 	task, err := ds.CreateTask("New Task", "pending", 1)
@@ -474,14 +485,13 @@ func TestCreateTaskIDGeneration(t *testing.T) {
 }
 
 func TestUpdateTaskMultipleFields(t *testing.T) {
-	ds := &DataStore{
-		users: []User{
-			{ID: 1, Name: "User 1"},
-			{ID: 2, Name: "User 2"},
-		},
-		tasks: []Task{
-			{ID: 1, Title: "Original", Status: "pending", UserID: 1},
-		},
+	ds := setupDataStore(t)
+	ds.users = []User{
+		{ID: 1, Name: "User 1"},
+		{ID: 2, Name: "User 2"},
+	}
+	ds.tasks = []Task{
+		{ID: 1, Title: "Original", Status: "pending", UserID: 1},
 	}
 
 	newTitle := "New Title"

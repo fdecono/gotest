@@ -10,11 +10,11 @@ import (
 	"testing"
 )
 
-func setupTestServer() *Server {
+func setupTestServer(t *testing.T) *Server {
 	// Create temporary file for testing
 	tmpFile, err := os.CreateTemp("", "test_data_*.json")
 	if err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
 	tmpFile.Close()
 
@@ -29,11 +29,18 @@ func setupTestServer() *Server {
 		{ID: 2, Title: "Design user interface", Status: "in-progress", UserID: 2},
 		{ID: 3, Title: "Review code changes", Status: "completed", UserID: 3},
 	}
+
+	// Automatically cleanup after test completes
+	t.Cleanup(func() {
+		testStore.Close()
+		os.Remove(tmpFile.Name())
+	})
+
 	return NewServer(testStore)
 }
 
 func TestHandleHealth(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rr := httptest.NewRecorder()
 
@@ -54,7 +61,7 @@ func TestHandleHealth(t *testing.T) {
 }
 
 func TestHandleUsers(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
 	rr := httptest.NewRecorder()
 
@@ -75,7 +82,7 @@ func TestHandleUsers(t *testing.T) {
 }
 
 func TestHandleUsersPost(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -120,7 +127,7 @@ func TestHandleUsersPost(t *testing.T) {
 }
 
 func TestHandleUserByID(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -159,7 +166,7 @@ func TestHandleUserByID(t *testing.T) {
 }
 
 func TestHandleTasks(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/tasks", nil)
 	rr := httptest.NewRecorder()
 
@@ -180,7 +187,7 @@ func TestHandleTasks(t *testing.T) {
 }
 
 func TestHandleTasksPost(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -230,7 +237,7 @@ func TestHandleTasksPost(t *testing.T) {
 }
 
 func TestHandleTasksFilter(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name          string
@@ -274,7 +281,7 @@ func TestHandleTasksFilter(t *testing.T) {
 }
 
 func TestHandleTaskByID(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -350,7 +357,7 @@ func TestHandleTaskByID(t *testing.T) {
 }
 
 func TestHandleStats(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/stats", nil)
 	rr := httptest.NewRecorder()
 
@@ -375,7 +382,7 @@ func TestHandleStats(t *testing.T) {
 }
 
 func TestHTTPHeaders(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
 	rr := httptest.NewRecorder()
@@ -405,7 +412,7 @@ func TestNewServer(t *testing.T) {
 }
 
 func TestHandleUserByIDEdgeCases(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -454,7 +461,7 @@ func TestHandleUserByIDEdgeCases(t *testing.T) {
 }
 
 func TestHandleTasksQueryParameters(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name          string
@@ -528,7 +535,7 @@ func TestHandleTasksQueryParameters(t *testing.T) {
 }
 
 func TestJSONParsing(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	tests := []struct {
 		name           string
@@ -604,7 +611,7 @@ func TestJSONParsing(t *testing.T) {
 }
 
 func TestConcurrentRequests(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	var wg sync.WaitGroup
 	iterations := 50
@@ -639,7 +646,7 @@ func TestConcurrentRequests(t *testing.T) {
 }
 
 func TestResponseFormat(t *testing.T) {
-	server := setupTestServer()
+	server := setupTestServer(t)
 
 	t.Run("users response structure", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/users", nil)
