@@ -343,3 +343,216 @@ func TestDataStoreConcurrency(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestConcurrentWrites(t *testing.T) {
+	ds := &DataStore{
+		users: []User{
+			{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
+		},
+		tasks: []Task{},
+	}
+
+	var wg sync.WaitGroup
+	numGoroutines := 50
+
+	// Test concurrent task creation
+	for i := 0; i < numGoroutines; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			title := "Concurrent Task"
+			_, err := ds.CreateTask(title, "pending", 1)
+			if err != nil {
+				t.Errorf("unexpected error creating task: %v", err)
+			}
+		}(i)
+	}
+
+	wg.Wait()
+
+	// Verify all tasks were created
+	tasks := ds.GetTasks("", "")
+	if len(tasks) != numGoroutines {
+		t.Errorf("expected %d tasks, got %d", numGoroutines, len(tasks))
+	}
+
+	// Verify unique IDs
+	seenIDs := make(map[int]bool)
+	for _, task := range tasks {
+		if seenIDs[task.ID] {
+			t.Errorf("duplicate task ID found: %d", task.ID)
+		}
+		seenIDs[task.ID] = true
+	}
+}
+
+func TestConcurrentReadsAndWrites(t *testing.T) {
+	ds := &DataStore{
+		users: []User{
+			{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
+		},
+		tasks: []Task{
+			{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
+		},
+	}
+
+	var wg sync.WaitGroup
+	iterations := 50
+
+	// Concurrent reads
+	for i := 0; i < iterations; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ds.GetTasks("", "")
+		}()
+	}
+
+	// Concurrent writes
+	for i := 0; i < iterations; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			newStatus := "completed"
+			ds.UpdateTask(1, nil, &newStatus, nil)
+		}(i)
+	}
+
+	// Concurrent stats reads
+	for i := 0; i < iterations; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ds.GetStats()
+		}()
+	}
+
+	wg.Wait()
+}
+
+func TestCreateUserIDGeneration(t *testing.T) {
+	ds := &DataStore{
+		users: []User{
+			{ID: 5, Name: "User 5", Email: "user5@example.com", Role: "developer"},
+			{ID: 2, Name: "User 2", Email: "user2@example.com", Role: "developer"},
+			{ID: 10, Name: "User 10", Email: "user10@example.com", Role: "developer"},
+		},
+	}
+
+	user, err := ds.CreateUser("New User", "new@example.com", "developer")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Should get max ID + 1 = 11
+	if user.ID != 11 {
+		t.Errorf("expected ID 11, got %d", user.ID)
+	}
+}
+
+func TestCreateTaskIDGeneration(t *testing.T) {
+	ds := &DataStore{
+		users: []User{
+			{ID: 1, Name: "User 1", Email: "user1@example.com", Role: "developer"},
+		},
+		tasks: []Task{
+			{ID: 3, Title: "Task 3", Status: "pending", UserID: 1},
+			{ID: 7, Title: "Task 7", Status: "pending", UserID: 1},
+			{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
+		},
+	}
+
+	task, err := ds.CreateTask("New Task", "pending", 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Should get max ID + 1 = 8
+	if task.ID != 8 {
+		t.Errorf("expected ID 8, got %d", task.ID)
+	}
+}
+
+func TestUpdateTaskMultipleFields(t *testing.T) {
+	ds := &DataStore{
+		users: []User{
+			{ID: 1, Name: "User 1"},
+			{ID: 2, Name: "User 2"},
+		},
+		tasks: []Task{
+			{ID: 1, Title: "Original", Status: "pending", UserID: 1},
+		},
+	}
+
+	newTitle := "New Title"
+	newStatus := "in-progress"
+	newUserID := 2
+
+	task, err := ds.UpdateTask(1, &newTitle, &newStatus, &newUserID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if task.Title != newTitle || task.Status != newStatus || task.UserID != newUserID {
+		t.Errorf("expected all fields updated, got title=%q status=%q userID=%d",
+			task.Title, task.Status, task.UserID)
+	}
+}
+
+func TestGetTasksWithMultipleStatuses(t *testing.T) {
+	ds := &DataStore{
+		tasks: []Task{
+			{ID: 1, Title: "Task 1", Status: "pending", UserID: 1},
+			{ID: 2, Title: "Task 2", Status: "pending", UserID: 1},
+			{ID: 3, Title: "Task 3", Status: "in-progress", UserID: 1},
+			{ID: 4, Title: "Task 4", Status: "completed", UserID: 1},
+			{ID: 5, Title: "Task 5", Status: "completed", UserID: 1},
+			{ID: 6, Title: "Task 6", Status: "completed", UserID: 1},
+		},
+	}
+
+	tests := []struct {
+		status        string
+		expectedCount int
+	}{
+		{"pending", 2},
+		{"in-progress", 1},
+		{"completed", 3},
+	}
+
+	for _, tt := range tests {
+		tasks := ds.GetTasks(tt.status, "")
+		if len(tasks) != tt.expectedCount {
+			t.Errorf("status %q: expected %d tasks, got %d", tt.status, tt.expectedCount, len(tasks))
+		}
+	}
+}
+
+func TestValidateTaskStatusEdgeCases(t *testing.T) {
+	tests := []struct {
+		status      string
+		expectError bool
+	}{
+		{"pending", false},
+		{"in-progress", false},
+		{"completed", false},
+		{"PENDING", true},     // case sensitive
+		{"Pending", true},     // case sensitive
+		{" pending", true},    // no whitespace allowed
+		{"pending ", true},    // no whitespace allowed
+		{"", true},            // empty not allowed
+		{"todo", true},        // invalid status
+		{"done", true},        // invalid status
+		{"in progress", true}, // space instead of hyphen
+	}
+
+	for _, tt := range tests {
+		err := validateTaskStatus(tt.status)
+		if tt.expectError && err == nil {
+			t.Errorf("status %q: expected error, got nil", tt.status)
+		}
+		if !tt.expectError && err != nil {
+			t.Errorf("status %q: expected no error, got %v", tt.status, err)
+		}
+	}
+}

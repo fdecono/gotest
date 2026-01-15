@@ -1,12 +1,17 @@
 package main
 
 import (
+	"log"
 	"os"
+	"time"
 )
 
 const (
 	defaultPort = "8080"
+	version     = "1.0.0"
 )
+
+var startTime time.Time
 
 type User struct {
 	ID    int    `json:"id"`
@@ -45,8 +50,21 @@ type StatsResponse struct {
 }
 
 type HealthResponse struct {
+	Status  string       `json:"status"`
+	Version string       `json:"version"`
+	Uptime  string       `json:"uptime"`
+	Checks  HealthChecks `json:"checks"`
+}
+
+type HealthChecks struct {
+	DataStore  ComponentHealth `json:"dataStore"`
+	FileSystem ComponentHealth `json:"fileSystem"`
+	Cache      ComponentHealth `json:"cache"`
+}
+
+type ComponentHealth struct {
 	Status  string `json:"status"`
-	Message string `json:"message"`
+	Message string `json:"message,omitempty"`
 }
 
 type CreateUserRequest struct {
@@ -68,6 +86,16 @@ type UpdateTaskRequest struct {
 }
 
 func main() {
+	startTime = time.Now()
+
+	// Initialize data store
+	store = NewDataStore(dataFilePath)
+
+	// Load data from file
+	if err := store.LoadFromFile(); err != nil {
+		log.Printf("Warning: Error loading data: %v", err)
+	}
+
 	// Get port from environment or use default
 	port := os.Getenv("PORT")
 	if port == "" {

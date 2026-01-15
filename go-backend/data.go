@@ -1,32 +1,55 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"log"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 )
 
-// DataStore holds all application data
+const dataFilePath = "data.json"
+
 type DataStore struct {
-	mu    sync.RWMutex
-	users []User
-	tasks []Task
+	mu       sync.RWMutex
+	users    []User
+	tasks    []Task
+	filePath string
 }
 
-var store = &DataStore{
-	users: []User{
-		{ID: 1, Name: "John Doe", Email: "john@example.com", Role: "developer"},
-		{ID: 2, Name: "Jane Smith", Email: "jane@example.com", Role: "designer"},
-		{ID: 3, Name: "Bob Johnson", Email: "bob@example.com", Role: "manager"},
-	},
-	tasks: []Task{
-		{ID: 1, Title: "Implement authentication", Status: "pending", UserID: 1},
-		{ID: 2, Title: "Design user interface", Status: "in-progress", UserID: 2},
-		{ID: 3, Title: "Review code changes", Status: "completed", UserID: 3},
-	},
+type persistentData struct {
+	Users []User `json:"users"`
+	Tasks []Task `json:"tasks"`
 }
+
+func NewDataStore(filePath string) *DataStore {
+	ds := &DataStore{
+		users:    []User{},
+		tasks:    []Task{},
+		filePath: filePath,
+	}
+	return ds
+}
+
+func getDefaultData() persistentData {
+	return persistentData{
+		Users: []User{
+			{ID: 1, Name: "John Doe", Email: "john@example.com", Role: "developer"},
+			{ID: 2, Name: "Jane Smith", Email: "jane@example.com", Role: "designer"},
+			{ID: 3, Name: "Bob Johnson", Email: "bob@example.com", Role: "manager"},
+		},
+		Tasks: []Task{
+			{ID: 1, Title: "Implement authentication", Status: "pending", UserID: 1},
+			{ID: 2, Title: "Design user interface", Status: "in-progress", UserID: 2},
+			{ID: 3, Title: "Review code changes", Status: "completed", UserID: 3},
+		},
+	}
+}
+
+var store *DataStore
 
 func (ds *DataStore) GetUsers() []User {
 	ds.mu.RLock()
@@ -45,11 +68,62 @@ func (ds *DataStore) GetUserByID(id int) *User {
 	return nil
 }
 
-func (ds *DataStore) AddUser(user User) User {
+func (ds *DataStore) LoadFromFile() error {
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
-	ds.users = append(ds.users, user)
-	return user
+
+	if _, err := os.Stat(ds.filePath); os.IsNotExist(err) {
+		log.Printf("Data file not found, using default data")
+		defaultData := getDefaultData()
+		ds.users = defaultData.Users
+		ds.tasks = defaultData.Tasks
+		return nil
+	}
+
+	data, err := os.ReadFile(ds.filePath)
+	if err != nil {
+		log.Printf("Error reading data file: %v, using default data", err)
+		defaultData := getDefaultData()
+		ds.users = defaultData.Users
+		ds.tasks = defaultData.Tasks
+		return nil
+	}
+
+	var persistData persistentData
+	if err := json.Unmarshal(data, &persistData); err != nil {
+		log.Printf("Error parsing data file: %v, using default data", err)
+		defaultData := getDefaultData()
+		ds.users = defaultData.Users
+		ds.tasks = defaultData.Tasks
+		return nil
+	}
+
+	ds.users = persistData.Users
+	ds.tasks = persistData.Tasks
+	log.Printf("Loaded %d users and %d tasks from file", len(ds.users), len(ds.tasks))
+	return nil
+}
+
+func (ds *DataStore) saveToFile() error {
+	ds.mu.RLock()
+	data := persistentData{
+		Users: ds.users,
+		Tasks: ds.tasks,
+	}
+	ds.mu.RUnlock()
+
+	jsonData, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		log.Printf("Error marshaling data: %v", err)
+		return err
+	}
+
+	if err := os.WriteFile(ds.filePath, jsonData, 0644); err != nil {
+		log.Printf("Error writing data file: %v", err)
+		return err
+	}
+
+	return nil
 }
 
 func (ds *DataStore) GetTasks(status, userID string) []Task {
@@ -115,8 +189,6 @@ func (ds *DataStore) CreateUser(name, email, role string) (*User, error) {
 	}
 
 	ds.mu.Lock()
-	defer ds.mu.Unlock()
-
 	maxID := 0
 	for _, user := range ds.users {
 		if user.ID > maxID {
@@ -132,11 +204,15 @@ func (ds *DataStore) CreateUser(name, email, role string) (*User, error) {
 	}
 
 	ds.users = append(ds.users, *newUser)
+	ds.mu.Unlock()
+
+	if err := ds.saveToFile(); err != nil {
+		log.Printf("Warning: Failed to save data to file: %v", err)
+	}
 
 	return newUser, nil
 }
 
-// validateTaskStatus validates that the status is one of the allowed values
 func validateTaskStatus(status string) error {
 	validStatuses := []string{"pending", "in-progress", "completed"}
 	for _, validStatus := range validStatuses {
@@ -161,8 +237,6 @@ func (ds *DataStore) CreateTask(title, status string, userID int) (*Task, error)
 	}
 
 	ds.mu.Lock()
-	defer ds.mu.Unlock()
-
 	maxID := 0
 	for _, task := range ds.tasks {
 		if task.ID > maxID {
@@ -178,12 +252,16 @@ func (ds *DataStore) CreateTask(title, status string, userID int) (*Task, error)
 	}
 
 	ds.tasks = append(ds.tasks, *newTask)
+	ds.mu.Unlock()
+
+	if err := ds.saveToFile(); err != nil {
+		log.Printf("Warning: Failed to save data to file: %v", err)
+	}
 
 	return newTask, nil
 }
 
 func (ds *DataStore) UpdateTask(id int, title *string, status *string, userID *int) (*Task, error) {
-	// Make these validations before acquiring the lock.
 	if status != nil {
 		if err := validateTaskStatus(*status); err != nil {
 			return nil, err
@@ -197,8 +275,6 @@ func (ds *DataStore) UpdateTask(id int, title *string, status *string, userID *i
 	}
 
 	ds.mu.Lock()
-	defer ds.mu.Unlock()
-
 	var taskIndex = -1
 	for i, task := range ds.tasks {
 		if task.ID == id {
@@ -208,6 +284,7 @@ func (ds *DataStore) UpdateTask(id int, title *string, status *string, userID *i
 	}
 
 	if taskIndex == -1 {
+		ds.mu.Unlock()
 		return nil, errors.New("task not found")
 	}
 
@@ -223,6 +300,12 @@ func (ds *DataStore) UpdateTask(id int, title *string, status *string, userID *i
 
 	if title != nil {
 		task.Title = strings.TrimSpace(*title)
+	}
+
+	ds.mu.Unlock()
+
+	if err := ds.saveToFile(); err != nil {
+		log.Printf("Warning: Failed to save data to file: %v", err)
 	}
 
 	return task, nil
