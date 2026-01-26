@@ -4,58 +4,58 @@ Use this checklist to track your progress through the test.
 
 ## Phase 1: Setup (30 minutes)
 
-- [ ] Forked/cloned the repository
-- [ ] Installed Go 1.21+
-- [ ] Installed Node.js 16+
-- [ ] Installed dependencies (`npm install` in node-backend and react-frontend)
-- [ ] Started Go backend on port 8080
-- [ ] Started Node.js backend on port 3000
-- [ ] Started React frontend on port 5173
-- [ ] Verified application works end-to-end
-- [ ] Tested existing endpoints manually
+- [x] Forked/cloned the repository
+- [x] Installed Go 1.21+
+- [x] Installed Node.js 16+
+- [x] Installed dependencies (`npm install` in node-backend and react-frontend)
+- [x] Started Go backend on port 8080
+- [x] Started Node.js backend on port 3000
+- [x] Started React frontend on port 5173
+- [x] Verified application works end-to-end
+- [x] Tested existing endpoints manually
 
 ## Phase 2: Core Requirements (2-3 hours)
 
 ### User Creation Endpoint
-- [ ] Added `POST /api/users` endpoint
-- [ ] Validates name, email, role fields
-- [ ] Validates email format
-- [ ] Generates unique ID
-- [ ] Returns 201 with created user
-- [ ] Returns 400 for invalid input
-- [ ] New users appear in GET `/api/users`
+- [x] Added `POST /api/users` endpoint
+- [x] Validates name, email, role fields
+- [x] Validates email format
+- [x] Generates unique ID
+- [x] Returns 201 with created user
+- [x] Returns 400 for invalid input
+- [x] New users appear in GET `/api/users`
 
 ### Task Creation Endpoint
-- [ ] Added `POST /api/tasks` endpoint
-- [ ] Validates title, status, userId fields
-- [ ] Validates status enum (pending/in-progress/completed)
-- [ ] Validates userId exists
-- [ ] Generates unique ID
-- [ ] Returns 201 with created task
-- [ ] Returns 400 for invalid input
-- [ ] New tasks appear in GET `/api/tasks`
+- [x] Added `POST /api/tasks` endpoint
+- [x] Validates title, status, userId fields
+- [x] Validates status enum (pending/in-progress/completed)
+- [x] Validates userId exists
+- [x] Generates unique ID
+- [x] Returns 201 with created task
+- [x] Returns 400 for invalid input
+- [x] New tasks appear in GET `/api/tasks`
 
 ### Task Update Endpoint
-- [ ] Added `PUT /api/tasks/:id` endpoint
-- [ ] Supports partial updates
-- [ ] Validates status if provided
-- [ ] Validates userId if provided
-- [ ] Returns 200 with updated task
-- [ ] Returns 404 if task not found
-- [ ] Returns 400 for invalid input
+- [x] Added `PUT /api/tasks/:id` endpoint
+- [x] Supports partial updates
+- [x] Validates status if provided
+- [x] Validates userId if provided
+- [x] Returns 200 with updated task
+- [x] Returns 404 if task not found
+- [x] Returns 400 for invalid input
 
 ### Request Logging
-- [ ] Added logging for all requests
-- [ ] Logs HTTP method
-- [ ] Logs request path
-- [ ] Logs response status code
-- [ ] Logs response time/duration
-- [ ] Logs errors with context
-- [ ] Logs are readable and consistent
+- [x] Added logging for all requests
+- [x] Logs HTTP method
+- [x] Logs request path
+- [x] Logs response status code
+- [x] Logs response time/duration
+- [x] Logs errors with context
+- [x] Logs are readable and consistent
 
 ## Phase 3: Advanced Requirements (Optional)
 
-- [ ] Data persistence (JSON file)
+- [x] Data persistence (JSON file)
 - [ ] Caching layer with expiration
 - [ ] Request validation middleware
 - [ ] Enhanced health check

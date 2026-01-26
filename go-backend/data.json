@@ -1,0 +1,90 @@
+{
+  "users": [
+    {
+      "id": 1,
+      "name": "John Doe",
+      "email": "john@example.com",
+      "role": "developer"
+    },
+    {
+      "id": 2,
+      "name": "Jane Smith",
+      "email": "jane@example.com",
+      "role": "designer"
+    },
+    {
+      "id": 3,
+      "name": "Bob Johnson",
+      "email": "bob@example.com",
+      "role": "manager"
+    },
+    {
+      "id": 4,
+      "name": "Fefi",
+      "email": "d@a.com",
+      "role": "dev"
+    },
+    {
+      "id": 5,
+      "name": "Ray",
+      "email": "ddd@a.com",
+      "role": "dev"
+    },
+    {
+      "id": 6,
+      "name": "New User Demo",
+      "email": "new@user.com",
+      "role": "developer"
+    },
+    {
+      "id": 7,
+      "name": "Another User",
+      "email": "another@user.com",
+      "role": "developer"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Implement authentication",
+      "status": "pending",
+      "userId": 1
+    },
+    {
+      "id": 2,
+      "title": "Design user interface",
+      "status": "in-progress",
+      "userId": 2
+    },
+    {
+      "id": 3,
+      "title": "Review code changes",
+      "status": "completed",
+      "userId": 3
+    },
+    {
+      "id": 4,
+      "title": "Completed Task Update - Final review",
+      "status": "completed",
+      "userId": 1
+    },
+    {
+      "id": 5,
+      "title": "Implement cache",
+      "status": "pending",
+      "userId": 4
+    },
+    {
+      "id": 6,
+      "title": "Test cache",
+      "status": "pending",
+      "userId": 4
+    },
+    {
+      "id": 7,
+      "title": "Change the title of the new task",
+      "status": "completed",
+      "userId": 1
+    }
+  ]
+}
